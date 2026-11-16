@@ -1,7 +1,10 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import '../i18n.dart';
 import 'frame.dart';
+import 'geometry.dart';
+import 'labels_ur.dart';
 
 /// One detected object, with its box in normalized upright coordinates.
 class Detection {
@@ -84,7 +87,8 @@ List<Detection> nonMaxSuppression(
   return kept;
 }
 
-/// Horizontal direction word for a point in normalized x.
+/// Horizontal direction key for a point in normalized x. These keys are
+/// language-neutral identifiers; use [directionPhrase] for speech.
 String directionWord(double cx) {
   if (cx < 0.2) return 'far left';
   if (cx < 0.4) return 'left';
@@ -93,79 +97,50 @@ String directionWord(double cx) {
   return 'far right';
 }
 
-/// Clock-face direction (10 to 2 o'clock) for a point in normalized x,
-/// assuming roughly 60 degrees of horizontal field of view.
-String clockDirection(double cx) {
-  final deg = (cx - 0.5) * 60; // -30..30
+/// Clock-face direction for a point in normalized x, given the horizontal
+/// field of view of the upright image (about 40-50 degrees on phones).
+String clockDirection(double cx, {double hfovDeg = 48}) {
+  final deg = (cx - 0.5) * hfovDeg;
   final hour = (12 + (deg / 30).round()) % 12;
-  return '${hour == 0 ? 12 : hour} o\'clock';
+  final h = hour == 0 ? 12 : hour;
+  return tr("$h o'clock", '$h بجے کی سمت');
 }
 
-/// Spoken phrase for a direction word, e.g. "on your left" / "ahead".
+/// Spoken phrase for a direction, e.g. "on your left" / "ahead".
 String directionPhrase(double cx) {
-  final w = directionWord(cx);
-  return w == 'ahead' ? 'ahead' : 'on your $w';
-}
-
-/// Rough real-world heights in meters for common COCO classes, used for a
-/// pinhole-camera distance estimate.
-const Map<String, double> _typicalHeights = {
-  'person': 1.65,
-  'bicycle': 1.0,
-  'car': 1.5,
-  'motorcycle': 1.1,
-  'bus': 3.0,
-  'truck': 3.0,
-  'traffic light': 0.9,
-  'fire hydrant': 0.7,
-  'stop sign': 0.75,
-  'bench': 0.85,
-  'dog': 0.6,
-  'cat': 0.3,
-  'chair': 0.9,
-  'couch': 0.85,
-  'potted plant': 0.6,
-  'bed': 0.6,
-  'dining table': 0.75,
-  'toilet': 0.75,
-  'tv': 0.6,
-  'refrigerator': 1.75,
-  'suitcase': 0.65,
-  'backpack': 0.5,
-  'bottle': 0.25,
-  'cup': 0.1,
-  'laptop': 0.25,
-  'oven': 0.9,
-  'sink': 0.3,
-};
-
-/// Estimated distance in meters to [d], or null if unknown.
-///
-/// Assumes a vertical field of view of about 65 degrees for the upright
-/// frame. Boxes cut by the top or bottom edge are reported as very close
-/// only when they also fill most of the frame.
-double? estimateDistanceMeters(Detection d, {double verticalFovDeg = 65}) {
-  final realH = _typicalHeights[d.label];
-  final h = d.box.height;
-  if (h <= 0.01) return null;
-  final focal = 0.5 / math.tan(verticalFovDeg * math.pi / 360);
-  final touchesEdge = d.box.top < 0.02 || d.box.bottom > 0.98;
-  if (realH == null) {
-    // Unknown size: use apparent size only.
-    if (h > 0.8) return 0.5;
-    return null;
+  switch (directionWord(cx)) {
+    case 'far left':
+      return tr('on your far left', 'آپ کے بالکل بائیں');
+    case 'left':
+      return tr('on your left', 'آپ کے بائیں');
+    case 'right':
+      return tr('on your right', 'آپ کے دائیں');
+    case 'far right':
+      return tr('on your far right', 'آپ کے بالکل دائیں');
+    default:
+      return tr('ahead', 'سامنے');
   }
-  final dist = realH * focal / h;
-  if (touchesEdge && h > 0.85) return math.min(dist, 0.8);
-  return dist;
 }
 
-/// "about 2 meters" style phrasing.
+/// Estimated distance in meters to [d], or null if unknown. See
+/// [estimateDistance] for how the cues are combined.
+double? estimateDistanceMeters(Detection d, {CameraPose pose = const CameraPose()}) =>
+    estimateDistance(d.label, d.box, pose: pose);
+
+/// "about 2 meters away" style phrasing.
 String distancePhrase(double meters) {
-  if (meters < 1) return 'very close';
-  if (meters < 1.5) return 'about 1 meter away';
-  if (meters > 10) return 'far away';
-  return 'about ${meters.round()} meters away';
+  if (meters < 1) return tr('very close', 'بہت قریب');
+  if (meters < 1.5) return tr('about 1 meter away', 'تقریباً ایک میٹر دور');
+  if (meters > 10) return tr('far away', 'کافی دور');
+  final m = meters.round();
+  return tr('about $m meters away', 'تقریباً $m میٹر دور');
+}
+
+/// Object name with its count in the active language: "a chair",
+/// "2 people", "کرسی", "2 لوگ".
+String countedName(String label, int n) {
+  if (L10n.isUrdu) return n == 1 ? objectName(label) : '$n ${objectPluralUr(label)}';
+  return n == 1 ? withArticle(label) : '$n ${pluralize(label)}';
 }
 
 /// Groups detections by label and describes them with counts and
@@ -187,18 +162,19 @@ String describeDetections(List<Detection> dets, {int maxItems = 6}) {
   for (final e in entries.take(maxItems)) {
     final n = e.value.length;
     final meanX = e.value.map((d) => d.box.centerX).reduce((a, b) => a + b) / n;
-    final noun = n == 1 ? withArticle(e.key) : '$n ${pluralize(e.key)}';
-    parts.add('$noun ${directionPhrase(meanX)}');
+    parts.add('${countedName(e.key, n)} ${directionPhrase(meanX)}');
   }
   return joinSpoken(parts);
 }
 
 String withArticle(String noun) {
+  if (L10n.isUrdu) return objectName(noun);
   const vowels = 'aeiou';
   return '${vowels.contains(noun[0].toLowerCase()) ? 'an' : 'a'} $noun';
 }
 
 String pluralize(String noun) {
+  if (L10n.isUrdu) return objectPluralUr(noun);
   const irregular = {
     'person': 'people',
     'mouse': 'mice',
@@ -220,8 +196,14 @@ String pluralize(String noun) {
   return '${noun}s';
 }
 
+/// "a, b and c" / "a، b اور c".
 String joinSpoken(List<String> parts) {
   if (parts.isEmpty) return '';
   if (parts.length == 1) return parts.first;
-  return '${parts.sublist(0, parts.length - 1).join(', ')} and ${parts.last}';
+  final and = tr(' and ', ' اور ');
+  final sep = tr(', ', '، ');
+  return '${parts.sublist(0, parts.length - 1).join(sep)}$and${parts.last}';
 }
+
+/// Capitalizes the first letter (no-op for Urdu).
+String capitalize(String s) => s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);

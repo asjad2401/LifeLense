@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import 'shell/app_controller.dart';
 import 'shell/home_screen.dart';
+import 'shell/theme.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -19,7 +20,7 @@ class VisionAssistApp extends StatelessWidget {
     return MaterialApp(
       title: 'Life Lense',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData.dark(useMaterial3: true),
+      theme: buildTheme(),
       home: HomeScreen(controller: controller),
     );
   }

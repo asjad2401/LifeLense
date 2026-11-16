@@ -1,5 +1,7 @@
 import 'dart:math' as math;
 
+import '../i18n.dart';
+
 /// Detects walking steps from raw accelerometer samples (m/s², gravity
 /// included) using a smoothed magnitude with peak detection and a
 /// refractory period.
@@ -100,11 +102,11 @@ double circularMean(Iterable<double> degs) {
 /// Spoken turn instruction for a heading change.
 String turnPhrase(double delta) {
   final a = delta.abs();
-  if (a < 20) return 'continue straight';
-  final side = delta > 0 ? 'right' : 'left';
-  if (a < 55) return 'turn slightly $side';
-  if (a < 135) return 'turn $side';
-  return 'turn around';
+  if (a < 20) return tr('continue straight', 'سیدھے چلتے رہیں');
+  final right = delta > 0;
+  if (a < 55) return tr('turn slightly ${right ? 'right' : 'left'}', 'تھوڑا ${right ? 'دائیں' : 'بائیں'} مڑیں');
+  if (a < 135) return tr('turn ${right ? 'right' : 'left'}', '${right ? 'دائیں' : 'بائیں'} مڑیں');
+  return tr('turn around', 'پیچھے مڑیں');
 }
 
 /// Smooths a heading stream with an exponential filter on the unit circle.

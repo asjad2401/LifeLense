@@ -39,3 +39,9 @@ android {
 flutter {
     source = "../.."
 }
+
+dependencies {
+    // Offline OCR for Urdu (ML Kit has no Arabic-script model).
+    implementation("com.github.adaptech-cz.Tesseract4Android:tesseract4android:4.8.0")
+    implementation("androidx.exifinterface:exifinterface:1.3.7")
+}

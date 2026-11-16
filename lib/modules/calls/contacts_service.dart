@@ -1,6 +1,8 @@
 import 'package:flutter_contacts/flutter_contacts.dart';
 import 'package:permission_handler/permission_handler.dart';
 
+import '../../core/i18n.dart';
+
 class MatchedContact {
   final String displayName;
   final String phoneNumber;
@@ -93,8 +95,13 @@ class ContactsService {
   /// Returns the best-matching contact for [spokenName], or null if no
   /// candidate cleared the minimum confidence threshold ([minConfidenceScore]).
   MatchedContact? findBestMatch(String spokenName, {int minConfidenceScore = 55}) {
+    // A name spoken in Urdu ("احمد") is matched against contacts saved in
+    // Latin letters ("Ahmed") through transliteration, and contacts saved
+    // in Urdu script are matched directly.
+    final urduQuery = hasUrduScript(spokenName);
     final query = normalizeString(spokenName);
-    if (query.isEmpty || _cache.isEmpty) return null;
+    final latinQuery = urduQuery ? normalizeString(urduToLatin(spokenName)) : query;
+    if ((query.isEmpty && latinQuery.isEmpty) || _cache.isEmpty) return null;
 
     Contact? bestContact;
     int maxScore = -1;
@@ -104,7 +111,21 @@ class ContactsService {
       final contactName = normalizeString(c.displayName);
       if (contactName.isEmpty) continue;
 
-      final score = calculateSimilarityScore(query, contactName);
+      int score;
+      final contactUrdu = hasUrduScript(c.displayName);
+      if (urduQuery == contactUrdu) {
+        score = calculateSimilarityScore(query, contactName);
+      } else {
+        final q = urduQuery ? latinQuery : query;
+        final cand = contactUrdu ? normalizeString(urduToLatin(c.displayName)) : contactName;
+        score = calculateSimilarityScore(q, cand);
+        // Urdu script drops short vowels: compare consonants too.
+        final qs = consonantSkeleton(q), cs = consonantSkeleton(cand);
+        if (qs.isNotEmpty && qs == cs && score < 88) score = 88;
+        for (final tok in cand.split(' ')) {
+          if (tok.length > 2 && consonantSkeleton(tok) == qs && score < 82) score = 82;
+        }
+      }
       if (score > maxScore) {
         maxScore = score;
         bestContact = c;
@@ -143,7 +164,7 @@ class ContactsService {
   /// Normalizes spoken or stored contact strings by converting to lowercase,
   /// replacing common diacritics/accents, and stripping special characters.
   static String normalizeString(String input) {
-    String s = input.toLowerCase().trim();
+    String s = normalizeUrdu(input).toLowerCase().trim();
     // Common diacritic replacements
     s = s
         .replaceAll(RegExp(r'[àáâãäå]'), 'a')
@@ -153,12 +174,14 @@ class ContactsService {
         .replaceAll(RegExp(r'[ùúûü]'), 'u')
         .replaceAll(RegExp(r'[ñ]'), 'n');
 
-    // Expand common spoken aliases
-    if (s == 'mom' || s == 'mother' || s == 'mommy') s = 'mom';
-    if (s == 'dad' || s == 'father' || s == 'daddy') s = 'dad';
+    // Expand common spoken aliases (English, Roman Urdu and Urdu).
+    const mom = {'mom', 'mother', 'mommy', 'ammi', 'ami', 'amma', 'mama', 'امی', 'اماں', 'والدہ', 'ماما', 'امی جان'};
+    const dad = {'dad', 'father', 'daddy', 'abbu', 'abu', 'abba', 'papa', 'ابو', 'ابا', 'والد', 'پاپا', 'ابو جان'};
+    if (mom.contains(s)) s = 'mom';
+    if (dad.contains(s)) s = 'dad';
 
-    // Keep letters and digits, convert punctuation to spaces
-    return s.replaceAll(RegExp(r'[^a-z0-9]'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
+    // Keep letters (Latin and Urdu) and digits, convert punctuation to spaces
+    return s.replaceAll(RegExp(r'[^a-z0-9\u0600-\u06FF]'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
   }
 
   /// Calculates a similarity score (0 to 100) between [query] and [candidate].

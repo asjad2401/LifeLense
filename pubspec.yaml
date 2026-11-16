@@ -1,7 +1,7 @@
 name: vision_assist
 description: Offline, voice-first everyday assistant for blind and low-vision users.
 publish_to: 'none'
-version: 1.0.0+1
+version: 1.1.0+2
 
 environment:
   sdk: '>=3.3.0 <4.0.0'
@@ -35,3 +35,11 @@ flutter:
   uses-material-design: true
   assets:
     - assets/models/
+    - assets/tessdata/
+  fonts:
+    - family: Figtree
+      fonts:
+        - asset: assets/fonts/Figtree.ttf
+    - family: NotoNastaliqUrdu
+      fonts:
+        - asset: assets/fonts/NotoNastaliqUrdu.ttf

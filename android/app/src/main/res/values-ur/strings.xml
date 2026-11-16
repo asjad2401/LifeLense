@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="overlay_chip_description">لائف لینز کھولیں</string>
+    <string name="overlay_chip_channel">تیرتا بٹن</string>
+    <string name="overlay_chip_notification">لائف لینز کا تیرتا بٹن چالو ہے</string>
+</resources>

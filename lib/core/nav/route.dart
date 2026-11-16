@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import '../i18n.dart';
 import 'motion.dart';
 
 /// A straight leg of a recorded route.
@@ -42,9 +43,9 @@ class SavedRoute {
       if (i > 0) {
         parts.add(turnPhrase(angleDiff(segments[i].heading, segments[i - 1].heading)));
       }
-      parts.add('${segments[i].steps} steps');
+      parts.add(tr('${segments[i].steps} steps', '${segments[i].steps} قدم'));
     }
-    return parts.join(', ');
+    return parts.join(tr(', ', '، '));
   }
 }
 
@@ -135,10 +136,11 @@ class RouteGuide {
     final first = route.segments.first;
     // Already facing the right way: no separate "aligned" prompt needed.
     _awaitingAlign = currentHeading == null || angleDiff(first.heading, currentHeading).abs() >= 22;
-    final turn =
-        currentHeading == null ? '' : '${_capitalize(turnPhrase(angleDiff(first.heading, currentHeading)))}, then ';
-    return GuideEvent(GuideEventKind.start,
-        'Route to ${route.to}: ${route.totalSteps} steps in total. ${turn}walk about ${first.steps} steps.');
+    final t = currentHeading == null ? null : turnPhrase(angleDiff(first.heading, currentHeading));
+    return GuideEvent(
+        GuideEventKind.start,
+        tr('Route to ${route.to}: ${route.totalSteps} steps in total. ${t == null ? '' : '${_capitalize(t)}, then '}walk about ${first.steps} steps.',
+            '${route.to} کا راستہ: کل ${route.totalSteps} قدم۔ ${t == null ? '' : '$t، پھر '}تقریباً ${first.steps} قدم چلیں۔'));
   }
 
   /// Called when the heading changes while waiting for the user to face
@@ -147,7 +149,8 @@ class RouteGuide {
     if (_arrived || !_awaitingAlign) return null;
     if (angleDiff(targetHeading, heading).abs() < 22) {
       _awaitingAlign = false;
-      return GuideEvent(GuideEventKind.aligned, 'Good. Walk about $stepsRemainingInSegment steps.');
+      return GuideEvent(GuideEventKind.aligned,
+          tr('Good. Walk about $stepsRemainingInSegment steps.', 'ٹھیک ہے۔ تقریباً $stepsRemainingInSegment قدم چلیں۔'));
     }
     return null;
   }
@@ -165,7 +168,8 @@ class RouteGuide {
       }
       if (_offCourseSteps == 3) {
         _offCourseSteps = 0;
-        return GuideEvent(GuideEventKind.offCourse, 'You are drifting. ${_capitalize(turnPhrase(err))}.');
+        return GuideEvent(
+            GuideEventKind.offCourse, tr('You are drifting. ${_capitalize(turnPhrase(err))}.', 'آپ راستے سے ہٹ رہے ہیں۔ ${turnPhrase(err)}۔'));
       }
     }
     final remaining = stepsRemainingInSegment;
@@ -173,7 +177,7 @@ class RouteGuide {
     if (remaining <= 0) {
       if (isLast) {
         _arrived = true;
-        return GuideEvent(GuideEventKind.arrived, 'You should now be at ${route.to}.');
+        return GuideEvent(GuideEventKind.arrived, tr('You should now be at ${route.to}.', 'اب آپ ${route.to} پہنچ گئے ہوں گے۔'));
       }
       final next = route.segments[_seg + 1];
       final turn = turnPhrase(angleDiff(next.heading, route.segments[_seg].heading));
@@ -181,19 +185,19 @@ class RouteGuide {
       _stepsInSeg = 0;
       _warnedSoon = false;
       _awaitingAlign = true;
-      return GuideEvent(GuideEventKind.turn, '${_capitalize(turn)} now.');
+      return GuideEvent(GuideEventKind.turn, tr('${_capitalize(turn)} now.', 'اب $turn۔'));
     }
     if (remaining == 3 && !_warnedSoon) {
       _warnedSoon = true;
       if (isLast) {
-        return GuideEvent(GuideEventKind.turnSoon, '3 more steps to ${route.to}.');
+        return GuideEvent(GuideEventKind.turnSoon, tr('3 more steps to ${route.to}.', '${route.to} تک مزید 3 قدم۔'));
       }
       final next = route.segments[_seg + 1];
       final turn = turnPhrase(angleDiff(next.heading, route.segments[_seg].heading));
-      return GuideEvent(GuideEventKind.turnSoon, '3 more steps, then $turn.');
+      return GuideEvent(GuideEventKind.turnSoon, tr('3 more steps, then $turn.', 'مزید 3 قدم، پھر $turn۔'));
     }
     if (_stepsInSeg % 10 == 0) {
-      return GuideEvent(GuideEventKind.progress, '$remaining steps to go on this stretch.');
+      return GuideEvent(GuideEventKind.progress, tr('$remaining steps to go on this stretch.', 'اس حصے میں $remaining قدم باقی ہیں۔'));
     }
     return null;
   }

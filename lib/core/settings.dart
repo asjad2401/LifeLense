@@ -1,3 +1,4 @@
+import 'i18n.dart';
 import 'storage/store.dart';
 
 /// User preferences, persisted locally.
@@ -13,6 +14,12 @@ class Settings {
   bool overlayPrompted = false;
   bool useClockDirections = false;
   String lastModeId = 'explore';
+  AppLang language = AppLang.en;
+  bool languageChosen = false;
+
+  /// Height of the phone above the floor when held in front of the chest,
+  /// used by obstacle alerts to turn image position into distance.
+  double cameraHeight = 1.25;
   Map<String, int> hintCounts = {};
 
   Future<void> load() async {
@@ -26,6 +33,9 @@ class Settings {
     overlayPrompted = m['overlayPrompted'] as bool? ?? overlayPrompted;
     useClockDirections = m['clock'] as bool? ?? useClockDirections;
     lastModeId = m['lastMode'] as String? ?? lastModeId;
+    language = L10n.parse(m['lang'] as String?);
+    languageChosen = m['langChosen'] as bool? ?? languageChosen;
+    cameraHeight = (m['camH'] as num?)?.toDouble() ?? cameraHeight;
     hintCounts = ((m['hints'] as Map?) ?? {}).map((k, v) => MapEntry(k as String, v as int));
   }
 
@@ -39,6 +49,9 @@ class Settings {
         'clock': useClockDirections,
         'lastMode': lastModeId,
         'hints': hintCounts,
+        'lang': L10n.code(language),
+        'langChosen': languageChosen,
+        'camH': cameraHeight,
       });
 
   /// Full spoken hints are given the first few times a mode is opened (or

@@ -79,6 +79,7 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
 
         DeviceChannel(this, flutterEngine.dartExecutor.binaryMessenger)
+        UrduOcr(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
 
         EventChannel(flutterEngine.dartExecutor.binaryMessenger, eventChannelName)
             .setStreamHandler(CallEventBridge)

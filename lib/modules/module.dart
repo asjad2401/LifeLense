@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../core/commands.dart';
 import '../core/cues.dart';
+import '../core/i18n.dart';
 import '../core/speech/listener.dart';
 import '../core/speech/speaker.dart';
 import '../core/storage/store.dart';
@@ -66,9 +67,12 @@ abstract class AssistModule extends ChangeNotifier {
   Cues get cues => Cues.instance;
   Store get store => Store.instance;
 
+  String get cameraNotReady => tr('The camera is not ready.', 'کیمرہ ابھی تیار نہیں۔');
+
   Future<void> say(String text, {SpeakMode mode = SpeakMode.interrupt}) => speaker.speak(text, mode: mode);
 
-  Future<void> log(String kind, String text, {String? subject}) => store.logEvent(id, kind, text, subject: subject);
+  Future<void> log(String kind, String text, {String? subject, String? place}) =>
+      store.logEvent(id, kind, text, subject: subject, place: place);
 
   Future<void> onEnter() async {}
   Future<void> onExit() async {}

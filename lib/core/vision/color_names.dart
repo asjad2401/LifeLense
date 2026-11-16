@@ -1,5 +1,8 @@
 import 'dart:math' as math;
 
+import '../i18n.dart';
+import 'labels_ur.dart';
+
 /// CIE L*a*b* color.
 class Lab {
   final double l, a, b;
@@ -210,25 +213,27 @@ int _meanRgb(List<int> s) {
 /// Describes the color mix of a garment-sized region.
 String describeColorMix(List<ColorShare> shares) {
   final significant = shares.where((s) => s.fraction >= 0.12).toList();
-  if (significant.isEmpty) return 'unclear colors';
+  if (significant.isEmpty) return tr('unclear colors', 'رنگ واضح نہیں');
   if (significant.length == 1 || significant.first.fraction > 0.8) {
-    return 'solid ${significant.first.color.name}';
+    return tr('solid ${significant.first.color.name}', 'سادہ ${colorName(significant.first.color.name)}');
   }
-  final names = significant.take(3).map((s) => s.color.name).toList();
+  final names = significant.take(3).map((s) => colorName(s.color.name)).toList();
   final mainPct = (significant.first.fraction * 100).round();
   if (names.length == 2) {
-    return 'mostly ${names[0]}, about $mainPct percent, with ${names[1]}';
+    return tr('mostly ${names[0]}, about $mainPct percent, with ${names[1]}',
+        'زیادہ تر ${names[0]}، تقریباً $mainPct فیصد، ساتھ میں ${names[1]}');
   }
-  return 'mixed ${names[0]}, ${names[1]} and ${names[2]}; possibly a pattern or print';
+  return tr('mixed ${names[0]}, ${names[1]} and ${names[2]}; possibly a pattern or print',
+      'ملے جلے ${names[0]}، ${names[1]} اور ${names[2]}؛ شاید ڈیزائن یا پرنٹ ہے');
 }
 
 /// Spoken light level from mean luma 0..255.
 String lightLevel(double luma) {
-  if (luma < 25) return 'very dark';
-  if (luma < 60) return 'dim';
-  if (luma < 140) return 'moderately lit';
-  if (luma < 200) return 'bright';
-  return 'very bright';
+  if (luma < 25) return tr('very dark', 'بہت اندھیرا');
+  if (luma < 60) return tr('dim', 'مدھم');
+  if (luma < 140) return tr('moderately lit', 'درمیانی روشنی');
+  if (luma < 200) return tr('bright', 'روشن');
+  return tr('very bright', 'بہت روشن');
 }
 
 /// Verdict for whether two garment colors pair well, with a short reason.
@@ -239,18 +244,23 @@ class MatchVerdict {
 }
 
 MatchVerdict colorsMatch(NamedColor a, NamedColor b) {
+  final an = colorName(a.name), bn = colorName(b.name);
   if (neutralFamilies.contains(a.family) || neutralFamilies.contains(b.family)) {
     final neutral = neutralFamilies.contains(a.family) ? a : b;
     if (a.family == 'navy' && b.family == 'black' || a.family == 'black' && b.family == 'navy') {
-      return const MatchVerdict(false, 'navy and black are hard to tell apart and can look like a mismatch');
+      return MatchVerdict(false, tr('navy and black are hard to tell apart and can look like a mismatch',
+          'گہرا نیلا اور کالا آپس میں ملتے جلتے ہیں اور غلط جوڑ لگ سکتے ہیں'));
     }
     if (a.family == 'brown' && b.family == 'black' || a.family == 'black' && b.family == 'brown') {
-      return const MatchVerdict(true, 'brown and black can work, though some people prefer to keep them apart');
+      return MatchVerdict(true, tr('brown and black can work, though some people prefer to keep them apart',
+          'بھورا اور کالا چل جاتے ہیں، اگرچہ کچھ لوگ انہیں ساتھ پسند نہیں کرتے'));
     }
-    return MatchVerdict(true, '${neutral.name} is a neutral color that goes with most things');
+    return MatchVerdict(true, tr('${neutral.name} is a neutral color that goes with most things',
+        '${colorName(neutral.name)} ایک عام رنگ ہے جو زیادہ تر چیزوں کے ساتھ چلتا ہے'));
   }
   if (a.family == b.family) {
-    return MatchVerdict(true, 'both are shades of ${a.family}, a matching tone-on-tone look');
+    return MatchVerdict(true, tr('both are shades of ${a.family}, a matching tone-on-tone look',
+        'دونوں ${colorFamilyName(a.family)} رنگ کے شیڈ ہیں، اچھا میل ہے'));
   }
   final dh = (a.lab.hue - b.lab.hue).abs();
   final hueGap = dh > 180 ? 360 - dh : dh;
@@ -265,12 +275,14 @@ MatchVerdict colorsMatch(NamedColor a, NamedColor b) {
   };
   for (final pair in clashes) {
     if (pair.contains(a.family) && pair.contains(b.family)) {
-      return MatchVerdict(false, '${a.name} and ${b.name} usually clash');
+      return MatchVerdict(false, tr('$an and $bn usually clash', '$an اور $bn عام طور پر ساتھ اچھے نہیں لگتے'));
     }
   }
   if (a.lab.chroma > 45 && b.lab.chroma > 45 && hueGap > 60) {
     return MatchVerdict(
-        false, '${a.name} and ${b.name} are both strong colors; pair one of them with a neutral instead');
+        false,
+        tr('$an and $bn are both strong colors; pair one of them with a neutral instead',
+            '$an اور $bn دونوں شوخ رنگ ہیں؛ ان میں سے ایک کو کسی سادہ رنگ کے ساتھ پہنیں'));
   }
-  return MatchVerdict(true, '${a.name} and ${b.name} can go well together');
+  return MatchVerdict(true, tr('$an and $bn can go well together', '$an اور $bn ساتھ اچھے لگ سکتے ہیں'));
 }

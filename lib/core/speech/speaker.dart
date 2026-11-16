@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter_tts/flutter_tts.dart';
 
+import '../i18n.dart';
+
 /// How a new utterance interacts with whatever is currently being said.
 enum SpeakMode {
   /// Stop current speech and say this now (user-initiated results).
@@ -39,11 +41,17 @@ class Speaker {
   double get rate => _rate;
   bool get isSpeaking => _speaking;
 
-  Future<void> init({double rate = 0.5, String language = 'en-US'}) async {
+  /// Locale the engine is currently set to.
+  String? _voiceLocale;
+
+  /// Whether an Urdu voice was found on this phone (null = not checked).
+  bool? urduVoiceAvailable;
+
+  Future<void> init({double rate = 0.5}) async {
     if (_initialized) return;
     _rate = rate;
     try {
-      await _tts.setLanguage(language);
+      await _applyLocale(L10n.ttsLocale);
       await _tts.setSpeechRate(_rate);
       await _tts.setVolume(1.0);
       await _tts.setPitch(1.0);
@@ -52,6 +60,43 @@ class Speaker {
       await _tts.setQueueMode(0);
     } catch (_) {}
     _initialized = true;
+  }
+
+  /// Locales tried, in order, for Urdu speech.
+  static const _urduLocales = ['ur-PK', 'ur-IN', 'ur'];
+
+  Future<void> _applyLocale(String locale) async {
+    if (_voiceLocale == locale) return;
+    if (locale.startsWith('ur')) {
+      for (final l in _urduLocales) {
+        try {
+          final ok = await _tts.isLanguageAvailable(l);
+          if (ok == true || ok == 1) {
+            await _tts.setLanguage(l);
+            urduVoiceAvailable = true;
+            _voiceLocale = locale;
+            return;
+          }
+        } catch (_) {}
+      }
+      urduVoiceAvailable = false;
+      // Still ask for it: some engines report availability wrongly.
+      try {
+        await _tts.setLanguage('ur-PK');
+      } catch (_) {}
+      _voiceLocale = locale;
+      return;
+    }
+    try {
+      await _tts.setLanguage(locale);
+    } catch (_) {}
+    _voiceLocale = locale;
+  }
+
+  /// Switches the voice to the active app language.
+  Future<void> applyLanguage() async {
+    _voiceLocale = null;
+    await _applyLocale(L10n.ttsLocale);
   }
 
   Future<void> setRate(double rate) async {
@@ -75,14 +120,27 @@ class Speaker {
     }
   }
 
+  /// Voice for [text], decided from the text itself when it is queued:
+  /// Urdu script gets the Urdu voice, Latin text the English voice, and
+  /// text with no letters (numbers) the voice of the app language.
+  static String voiceFor(String text) {
+    if (hasUrduScript(text)) return L10n.isUrdu || latinShare(text) < 0.5 ? 'ur-PK' : 'en-US';
+    if (latinShare(text) > 0) return 'en-US';
+    return L10n.ttsLocale;
+  }
+
   Future<void> _enqueue(String text) {
     final gen = _generation;
+    final voice = voiceFor(text);
     final next = _chain.then((_) async {
       if (gen != _generation) return; // cancelled by an interrupt
       _speaking = true;
       lastSpoken = text;
       onCaption?.call(text);
       try {
+        // English text (a page being read, a contact saved in English)
+        // sounds right only with an English voice, Urdu only with Urdu.
+        await _applyLocale(voice);
         await _tts.speak(text);
       } catch (_) {
       } finally {
@@ -102,5 +160,5 @@ class Speaker {
     } catch (_) {}
   }
 
-  Future<void> repeat() => speak(lastSpoken.isEmpty ? 'Nothing to repeat yet.' : lastSpoken);
+  Future<void> repeat() => speak(lastSpoken.isEmpty ? tr('Nothing to repeat yet.', 'ابھی دہرانے کو کچھ نہیں۔') : lastSpoken);
 }

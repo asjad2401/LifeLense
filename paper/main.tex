@@ -1,0 +1,284 @@
+%% Submission draft for ACM Transactions on Computing for Healthcare (HEALTH),
+%% Special Section on Human-Centered Computing in Healthcare.
+%%
+%% Build on Overleaf (New Project > Upload Project > this folder as a zip;
+%% the acmart class is preinstalled) or locally with: latexmk -pdf main.tex
+%%
+%% Items in \todo{...} must be completed before submission. In particular,
+%% the user study (Section 6) has NOT been run yet: its results are
+%% placeholders and must not be submitted as they are.
+%%
+%% For double-blind review add "anonymous" to the class options.
+\documentclass[acmsmall,screen,review]{acmart}
+
+\usepackage{booktabs}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit,backgrounds}
+\usepackage{xcolor}
+\newcommand{\todo}[1]{\textcolor{red}{[TODO: #1]}}
+
+\setcopyright{acmlicensed}
+\acmJournal{HEALTH}
+\acmYear{2027}
+\acmVolume{1}
+\acmNumber{1}
+\acmArticle{1}
+\acmMonth{1}
+\acmDOI{10.1145/nnnnnnn.nnnnnnn}
+
+\begin{document}
+
+\title{Life Lense: Designing an Offline, Bilingual, Voice-First Smartphone Assistant for Blind and Low-Vision People in Pakistan}
+
+\author{Asjad Ali}
+\affiliation{%
+  \institution{\todo{Institution}}
+  \city{\todo{City}}
+  \country{Pakistan}}
+\email{\todo{email}}
+
+\author{\todo{Supervisor / co-authors}}
+\affiliation{%
+  \institution{\todo{Institution}}
+  \country{\todo{Country}}}
+
+\renewcommand{\shortauthors}{Ali et al.}
+
+\begin{abstract}
+Most of the world's blind and low-vision people live in low- and middle-income countries, yet the smartphone assistants that have changed daily life for blind people elsewhere mostly assume a reliable data connection, an English (or other high-resource) language interface, and a modern phone. In Pakistan none of these can be taken for granted, and the people who help when technology fails are usually family members rather than professional services. We present Life Lense, an Android assistant designed around these local constraints. It runs every feature on the phone with no internet permission at all; speaks and understands both Urdu and English, including the code-mixed and Romanized Urdu that people actually speak; and gathers eleven capabilities that would otherwise need several apps: obstacle alerts, scene and object description, reading printed English and Urdu, Pakistani banknote recognition, colors and clothing, recognition of saved people and personal objects, indoor landmark navigation, voice calling, emergency SOS by SMS, and a private activity log. We describe the design rationale, the interaction model (whole-screen gestures plus a voice channel with a screen-reader fallback), and three technical contributions motivated by the context: a pose-aware monocular distance estimator for obstacle alerts that remains accurate when close obstacles are cut off by the camera frame, a bilingual speech pipeline with script-aware voice switching and cross-script name matching, and an up-front, all-or-nothing accessible consent flow. In simulation, the estimator raised the share of truly close obstacles (under 1.5\,m) reported as close from 49\% to 95\% without adding false alarms for distant ones. We report a technical evaluation and \todo{a study with $N$ blind and low-vision participants in Pakistan}, and discuss implications for designing assistive health technology for low-resource, multilingual settings.
+\end{abstract}
+
+\begin{CCSXML}
+<ccs2012>
+ <concept>
+  <concept_id>10003120.10011738.10011776</concept_id>
+  <concept_desc>Human-centered computing~Accessibility systems and tools</concept_desc>
+  <concept_significance>500</concept_significance>
+ </concept>
+ <concept>
+  <concept_id>10003120.10011738.10011775</concept_id>
+  <concept_desc>Human-centered computing~Accessibility technologies</concept_desc>
+  <concept_significance>300</concept_significance>
+ </concept>
+ <concept>
+  <concept_id>10010405.10010444.10010447</concept_id>
+  <concept_desc>Applied computing~Health care information systems</concept_desc>
+  <concept_significance>300</concept_significance>
+ </concept>
+</ccs2012>
+\end{CCSXML}
+
+\ccsdesc[500]{Human-centered computing~Accessibility systems and tools}
+\ccsdesc[300]{Human-centered computing~Accessibility technologies}
+\ccsdesc[300]{Applied computing~Health care information systems}
+
+\keywords{visual impairment, blindness, assistive technology, managing disabilities, global health, offline, on-device machine learning, Urdu, multilingual speech interfaces, obstacle detection, Pakistan}
+
+\maketitle
+
+%% ---------------------------------------------------------------------
+\section{Introduction}
+
+At least 2.2 billion people live with a near or distance vision impairment, and the burden falls disproportionately on low- and middle-income regions \cite{who2019vision,gbd2021blindness}. Pakistan's national survey found blindness and visual impairment to be a substantial public health problem, concentrated among older, rural and poorer people \cite{jadoon2006pakistan}. Vision loss limits independent mobility, reading, managing money and medication, and social participation, and it raises the risk of falls and mobility accidents \cite{manduchi2011mobility}. Managing a disability day to day is therefore a health concern in itself, and a large share of that management happens at home, supported by family caregivers.
+
+Smartphones have become the main assistive device for many blind people, through screen readers and through camera-based assistants that read text, recognize objects or connect users to sighted helpers \cite{bigham2010vizwiz,gurari2018vizwiz}. These tools, however, carry assumptions that do not hold for many people in Pakistan. The most capable assistants send images to cloud services, which needs a data connection that is expensive or unreliable for many users, and sends images of a person's home, documents, medicines and family to a remote server. Their interfaces are English-first; Urdu, the national language, is at best partially supported, and few tools handle the mixture of Urdu, English and Romanized Urdu that people actually speak. Features are spread over several apps, each with its own gestures. Earlier work in India shows that blind smartphone users in South Asia adopt and adapt technology through local social networks and under real financial and infrastructural constraints \cite{pal2017agency}; technology designed elsewhere does not transfer unchanged.
+
+This paper asks: \emph{what does an assistive smartphone system for blind and low-vision people look like when it is designed from the start for offline use, for Urdu and English speakers, for low-cost Android phones, and for the family-centred care practices of Pakistan?} We contribute:
+\begin{enumerate}
+  \item A set of design requirements derived from the local context of disability management in Pakistan (Section~\ref{sec:context}).
+  \item Life Lense, an open-source Android system that implements eleven assistive capabilities entirely on the device, behind one consistent gesture-and-voice interaction model (Section~\ref{sec:system}).
+  \item Three technical contributions motivated by these requirements (Section~\ref{sec:techniques}): (a) a pose-aware monocular distance estimator for obstacle alerts that stays accurate when close obstacles are only partly in view; (b) a bilingual Urdu--English speech pipeline with code-mixed command understanding, script-aware voice switching, and cross-script name matching; and (c) an accessible, all-or-nothing consent flow.
+  \item A technical evaluation (Section~\ref{sec:techeval}) and \todo{a field study with blind and low-vision participants} (Section~\ref{sec:study}), and a discussion of implications for human-centred health technology in low-resource, multilingual settings (Section~\ref{sec:discussion}).
+\end{enumerate}
+
+%% ---------------------------------------------------------------------
+\section{Related Work}
+
+\paragraph{Camera-based assistance.} Remote sighted assistance, from VizWiz \cite{bigham2010vizwiz} to commercial services, answers visual questions quickly but depends on connectivity and on sharing images with strangers. The VizWiz dataset showed how different blind people's photos and questions are from typical computer vision benchmarks \cite{gurari2018vizwiz}. On-device recognizers avoid the network, and teachable recognizers let blind users train models on their own objects \cite{kacorri2017teachable}; we adopt this idea for personal objects, saved people and indoor landmarks, using a few reference images and embedding similarity rather than retraining.
+
+\paragraph{Navigation and mobility.} Indoor navigation systems such as NavCog provide turn-by-turn guidance with installed beacons \cite{ahmetovic2016navcog}. Infrastructure of this kind is rarely available in Pakistani homes, hospitals or markets, so we use landmarks recognized from the camera and routes recorded by walking them once with the phone's step counter and compass. Accident surveys show that head-level and close-range obstacles are a frequent cause of injury \cite{manduchi2011mobility}, which motivates continuous obstacle alerts as a complement to the white cane.
+
+\paragraph{Accessible interaction.} Gesture techniques such as Slide Rule made touch screens usable without sight \cite{kane2008slide}. Ability-based design argues that systems should adapt to what users can do rather than the other way round \cite{wobbrock2011ability}. Social acceptability matters too: assistive devices can mark users as different, and design has to account for this \cite{shinohara2011shadow}. Blind people also do invisible work to keep technology accessible \cite{branham2015invisible}. Research with semi-literate users in South Asia showed the value of voice and text-free interfaces \cite{medhi2007textfree}.
+
+\paragraph{Privacy.} People with visual impairments have specific privacy concerns, for example about being overheard or overseen when using assistive technology in public \cite{ahmed2015privacy}. Sending images of the home and of other people to the cloud adds to these concerns, which informs our fully on-device design.
+
+\paragraph{Gap.} We are not aware of an assistive system that combines (i) operation with no network at all, (ii) Urdu and code-mixed speech input and output, (iii) local tasks such as Pakistani banknote recognition and SMS-based SOS to family, and (iv) one consistent interaction model across many capabilities. \todo{Extend with Urdu speech/OCR work, Pakistani currency recognition work, and recent smartphone obstacle detection studies; verify all citations.}
+
+%% ---------------------------------------------------------------------
+\section{Context and Design Requirements}
+\label{sec:context}
+
+\todo{Ground this section in formative work: e.g., interviews with blind and low-vision people, family caregivers and staff at local organizations. Report method, participants and findings. The requirements below are the ones the current design is built on; revise them with the formative data.}
+
+\begin{description}
+  \item[R1: Work with no network.] Mobile data is costly for many users, coverage is uneven, and an assistant that fails without signal fails exactly when it is needed. Every feature must run on the phone. We go further and ship the release build with no \texttt{INTERNET} permission, which makes the privacy guarantee verifiable by anyone.
+  \item[R2: Speak the user's language, as they speak it.] Spoken prompts, results and commands must be available in Urdu and English. Commands must tolerate code-mixing (``mera wallet dhoondo'') and Urdu or Romanized spellings, and contact names saved in Latin letters must still match names spoken in Urdu.
+  \item[R3: One app, one way of working.] Switching between several apps with different gestures is a real burden without sight. All capabilities should share one gesture vocabulary and one voice channel.
+  \item[R4: Work on low-cost phones.] Models must be small and run on the CPU, and the app should degrade gracefully (for example, when no on-device speech model is installed).
+  \item[R5: Support the people around the user.] Family members are the usual helpers. Emergency alerts should reach them by SMS, which works without data, and sighted helpers should be able to set the phone up and check what the app sees.
+  \item[R6: Be honest about limits and safe by default.] Obstacle alerts complement, not replace, the cane; the app should say what it cannot see and when it is blind (camera covered, too dark, phone pointing at the floor).
+  \item[R7: Ask for consent once, clearly, and completely.] A feature that silently fails because a permission was denied in a dialog the user could not see is a serious problem for a blind user. Consent should be requested in one explained, spoken step before the app starts.
+\end{description}
+
+%% ---------------------------------------------------------------------
+\section{The Life Lense System}
+\label{sec:system}
+
+\subsection{Interaction model}
+The whole screen is one surface (Figure~\ref{fig:arch}). Swiping left or right moves between eleven \emph{modes}; a tap and a double tap trigger the active mode's two main actions; pressing and holding opens the voice channel; swiping up repeats the last utterance and swiping down stops speech. Each mode announces its name when it opens, with a fuller hint the first few times. The same two actions and the voice channel are also offered as large buttons for low-vision users and sighted helpers; when the TalkBack screen reader is on, which captures raw gestures, extra buttons for changing mode and repeating appear. During a phone call the whole screen becomes a single button (answer or hang up). Shaking the phone hard three times starts an SOS from anywhere.
+
+Voice commands are routed first to the active mode and otherwise to the mode that owns the intent, which then opens automatically; ``read this'' works in any mode. Emergency phrases are checked before anything else.
+
+\subsection{Capabilities}
+Table~\ref{tab:modes} lists the modes and the on-device technology behind each.
+
+\begin{table}[t]
+\caption{Modes and the on-device models behind them. All models run on the phone's CPU.}
+\label{tab:modes}
+\small
+\begin{tabular}{@{}p{2.6cm}p{5.2cm}p{5.0cm}@{}}
+\toprule
+Mode & Tap / double tap & On-device technology \\
+\midrule
+Explore & Describe scene / live object announcements & YOLO11n (COCO) \cite{jocher2024yolo11,lin2014coco}, ML Kit image labels \\
+Obstacle alerts & Is the path clear? / pause & YOLO11n + pose-aware distance (Sec.~\ref{sec:distance}) \\
+Read text & Read page / quick live reading & ML Kit Latin OCR; Tesseract Urdu \cite{smith2007tesseract} \\
+Currency & Count notes / add to running total & YOLO11n fine-tuned on PKR notes \\
+Color \& clothing & Color at center / describe garment & CIELAB naming, k-means, embeddings \\
+People & Who is here / save a person & ML Kit faces, MobileFaceNet \cite{chen2018mobilefacenets} \\
+My objects & Find an object / save an object & MobileNetV3 embedder \cite{howard2019mobilenetv3} \\
+Places & Where am I / save landmark & Embeddings, step counter, compass \\
+Calls & Call by name / call back & Contacts, Android Telecom \\
+Emergency & SOS / read medical info & GPS + SMS, no data needed \\
+Activity log & Latest entries / today's summary & Local SQLite \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[
+  box/.style={draw, rounded corners=2pt, minimum height=7mm, inner sep=3pt, font=\small, align=center},
+  arrow/.style={-{Latex[length=2mm]}, thick}]
+\node[box, minimum width=3.2cm] (gest) {Gestures / buttons};
+\node[box, minimum width=3.2cm, below=3mm of gest] (voice) {Voice (ur / en)};
+\node[box, minimum width=3.2cm, right=12mm of $(gest)!0.5!(voice)$] (shell) {Shell: modes,\\routing, consent gate};
+\node[box, right=12mm of shell, minimum width=3.0cm] (mods) {11 modes};
+\node[box, above=6mm of mods, minimum width=3.0cm] (cam) {Camera (NV21)};
+\node[box, below=6mm of mods, minimum width=3.0cm] (worker) {Vision isolate:\\YOLO, embedders};
+\node[box, right=10mm of mods, minimum width=2.8cm] (out) {TTS (ur / en),\\haptics, tones};
+\node[box, below=6mm of out, minimum width=2.8cm] (db) {SQLite\\(on device)};
+\draw[arrow] (gest) -- (shell);
+\draw[arrow] (voice) -- (shell);
+\draw[arrow] (shell) -- (mods);
+\draw[arrow] (cam) -- (mods);
+\draw[arrow] (mods) -- (worker);
+\draw[arrow] (worker) -- (mods);
+\draw[arrow] (mods) -- (out);
+\draw[arrow] (mods) -- (db);
+\end{tikzpicture}
+\caption{Architecture. Everything runs on the phone; the release build has no internet permission.}
+\label{fig:arch}
+\end{figure}
+
+\subsection{Implementation}
+Life Lense is written in Flutter (Dart) with Kotlin platform code for telephony, SMS, tone generation, the floating launcher button and Urdu OCR. The TensorFlow Lite models (about 20\,MB in total) run on a long-lived background isolate, so speech and the interface never stall. Camera frames are sampled from the NV21 buffer straight into the model input with rotation and letterboxing, and frames that arrive while the worker is busy are dropped, so the app always works on the newest frame. Live announcements pass through a debouncer that needs a label in consecutive frames before speaking it and then holds it back for a cooldown. All user data (settings, activity log, face, object and place embeddings, routes) is stored in one local SQLite database. The source code is available at \todo{repository URL}.
+
+The Pakistani rupee detector is a YOLO11n model fine-tuned on seven denominations (10 to 5000 rupees). On its validation split it reached a precision of 0.974, a recall of 0.949, an mAP@0.5 of 0.978 and an mAP@0.5:0.95 of 0.900 after 100 epochs. \todo{Report the dataset size, splits and test-set results, and an evaluation on photos taken by blind participants, whose framing differs from typical datasets \cite{gurari2018vizwiz}.}
+
+%% ---------------------------------------------------------------------
+\section{Techniques Motivated by the Context}
+\label{sec:techniques}
+
+\subsection{Pose-aware distance for obstacle alerts}
+\label{sec:distance}
+Obstacle alerts must decide quickly whether something in the walking path is close. With a single camera and a general object detector, a common estimate uses the box height $h$ (as a fraction of image height) and a typical real height $H$ of the class: $d \approx H / (2 h \tan(\phi/2))$, where $\phi$ is the vertical field of view. This fails in exactly the case that matters. A phone held at chest height looks over close, low obstacles: a chair one meter away shows only its backrest, cut off by the bottom of the frame. Its box is short, so it appears far away, and the original version of our app filtered such detections out.
+
+We combine three cues using the phone's tilt $\theta$ (the angle of the optical axis below the horizon, from the accelerometer) and the camera height $c$ (default 1.25\,m, adjustable). The angle below the horizon of image row $y \in [0,1]$ is $\alpha(y) = \theta + \arctan\big((y - \tfrac12)\, 2\tan(\phi/2)\big)$.
+\begin{enumerate}
+  \item \textbf{Ground contact.} If the bottom of the box is visible and the class stands on the floor, the floor distance is $d_g = c / \tan \alpha(y_{\text{bottom}})$.
+  \item \textbf{Apparent height.} If the whole object is visible, $d_h = H / (2h\tan(\phi/2))$. When both are available we use the weighted geometric mean $d_g^{0.6} d_h^{0.4}$.
+  \item \textbf{Truncated objects.} If the bottom is cut off, the object is closer than the floor point at the bottom of the frame, $d_g(1)$, and closer than $d_h$ (its visible height is a lower bound on its true height); both are upper bounds. If the top is visible and the class height differs from the camera height by more than 0.25\,m, the top edge gives an estimate $d_t = |c - H| / |\tan \alpha(y_{\text{top}})|$. We take $\min(d_t, \text{upper bounds})$, or $0.8 \times$ the tightest upper bound when $d_t$ is unavailable.
+\end{enumerate}
+Whether an object is in the walking path is then decided in meters: its lateral extent at the estimated distance, $x \cdot d$, is compared with a corridor 0.9\,m wide, instead of a fixed band of the image. Detections are tracked across frames; a hazard must be seen twice before it is announced, unless it is closer than 1.2\,m, so that single-frame false detections do not cause alerts. Smoothed distances give an approach speed, which raises urgency. Urgency sets the strength and rate of vibration, and ``Stop'' is spoken when an obstacle in the path is closer than about 1.3\,m. The module also says when it cannot see: when the image is almost black for more than 1.5\,s (camera covered or too dark) and when the phone points at the floor (tilt above 60$^\circ$) or upward.
+
+\subsection{A bilingual speech pipeline}
+\paragraph{Output.} Every prompt is written in English and Urdu side by side in the code, so neither language falls behind. The Urdu voice of the installed text-to-speech engine is selected by trying the locales \texttt{ur-PK}, \texttt{ur-IN} and \texttt{ur}. Content in Latin script (an English page being read, a contact saved in English) is spoken with an English voice even in Urdu mode, decided per utterance by the share of Latin letters. If no Urdu voice is installed, the app says so in English and explains how to install one.
+
+\paragraph{Input.} Commands are parsed by a rule-based parser that handles English, Urdu script and Romanized Urdu whatever the app language, because bilingual users mix them. Urdu text is first normalized (Arabic and Urdu forms of yeh, kaf and heh are unified, diacritics removed, Urdu digits converted). Urdu is verb-final, so argument extraction differs: ``\emph{Ahmed ko call karo}'' and its Urdu-script form place the name before the verb. Questions are excluded from statement patterns (``\emph{yeh kya hai}'', ``what is this'', must not be read as ``this is \textit{X}'', which saves a person). The parser is pure Dart and unit tested.
+
+\paragraph{Cross-script names.} Contacts in Pakistan are commonly saved in Latin letters while names are spoken, and recognized, in Urdu script. We transliterate the recognized name and compare it with contact names using edit distance, and additionally compare consonant skeletons, since Urdu script usually omits short vowels: \emph{mhmd} (Urdu spelling of Muhammad) matches \emph{Muhammad}. Mother and father terms (\emph{ammi, abbu}, and their Urdu forms) map to common contact aliases.
+
+\paragraph{Reading Urdu.} ML Kit's offline recognizer has no Arabic-script model. For Urdu we bundle Tesseract with its compact LSTM Urdu model (1.4\,MB) \cite{smith2007tesseract} and run it next to the Latin recognizer on the same photo; the result whose script dominates is read. \todo{Evaluate Urdu OCR accuracy on printed Naskh and Nastaliq text, including medicine labels and utility bills.}
+
+\subsection{An all-or-nothing accessible consent flow}
+On first launch the user chooses a language by tapping the top (English) or bottom (Urdu) half of the screen, as a bilingual spoken welcome explains. The app then lists every permission with a one-line reason, speaks the list, and asks for all of them together; tapping anywhere on the screen triggers the request, so a blind user does not have to find a button. The app does not start until every permission is granted, and if one is later revoked in system settings, it stops and asks again when it returns to the foreground. This trades a little flexibility for predictability: no feature can fail halfway through because of a permission dialog the user never saw (R7). Whether users and caregivers find this acceptable is one of the questions in our study.
+
+%% ---------------------------------------------------------------------
+\section{Technical Evaluation}
+\label{sec:techeval}
+
+\subsection{Distance estimation in simulation}
+We compared the original height-only estimator with the pose-aware estimator in a Monte-Carlo simulation (the script is in the repository, \texttt{tools/sim\_distance.dart}). Objects from six obstacle classes were placed at known distances, and their boxes were rendered with a pinhole model, including cut-off by the frame. We perturbed the true camera height ($1.25 \pm 0.12$\,m, while the estimator assumes 1.25\,m), the true tilt (uniform in $[0^\circ, 30^\circ]$), the measured tilt (Gaussian noise with $\sigma = 3^\circ$), the object height (class-specific standard deviation of 8--30\%) and the box edges ($\pm 1.5\%$ of the image height), with 4000 trials per distance. Table~\ref{tab:sim} shows the results. The new estimator cuts the median error for objects at 0.75--1\,m by a factor of three to four, and the share of truly close obstacles (under 1.5\,m) that are reported as close rises from 49.1\% to 95.4\%, with no far objects (3\,m or more) reported as close by either method. For distant objects, where both cues are available, the two estimators perform similarly.
+
+\begin{table}[t]
+\caption{Median absolute distance error (m) in simulation. ``Close recall'': share of objects truly under 1.5\,m that are estimated under 1.5\,m.}
+\label{tab:sim}
+\small
+\begin{tabular}{@{}lrrrrrrr@{}}
+\toprule
+True distance (m) & 0.75 & 1.0 & 1.5 & 2.0 & 3.0 & 4.0 & 5.0 \\
+\midrule
+Height only (before) & 0.74 & 0.53 & 0.29 & 0.22 & 0.32 & 0.48 & 0.67 \\
+Pose-aware (ours)    & 0.19 & 0.18 & 0.17 & 0.18 & 0.28 & 0.43 & 0.64 \\
+\midrule
+\multicolumn{8}{@{}l}{Close recall: 49.1\% (before) vs.\ 95.4\% (ours); far objects reported as close: 0\% vs.\ 0\%.} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The simulation assumes the detector finds the object; it does not model detection failures on partly visible objects, and the class height priors are rough. \todo{Validate on device: record frames of real obstacles at measured distances and compare.}
+
+\subsection{Software tests and resource use}
+The system has 130 automated unit tests covering command parsing in English, Urdu and Romanized Urdu, cross-script name and contact matching, the distance geometry and hazard tracker, YOLO decoding and the camera-to-tensor pipeline, OCR result selection, navigation, and spoken text generation. The release APK contains about 20\,MB of vision models, 1.4\,MB of Urdu OCR data and two fonts. \todo{Measure on two or three representative low-cost phones: per-frame latency per mode, frames per second in obstacle mode, battery drain per hour of obstacle alerts, memory use, and cold-start time.}
+
+%% ---------------------------------------------------------------------
+\section{User Study (planned)}
+\label{sec:study}
+
+\todo{This section is a protocol. The study has not been run. Replace it with the method and results once it has been, with ethics approval.}
+
+\paragraph{Participants.} 12--16 blind and low-vision adults in \todo{city}, recruited through \todo{local organizations}, with a range of ages, smartphone experience and literacy, plus family caregivers where participants wish to involve them.
+
+\paragraph{Procedure.} After the first-run setup, which we observe without help to assess the consent flow (R7), participants complete tasks in their preferred language: identify and total a set of banknotes; read a medicine label and a printed Urdu text; find a saved personal object in a room; walk a short indoor course with obstacles (always with their cane, and with a researcher spotting), with and without obstacle alerts; call a contact by voice; and trigger and cancel an SOS. They then use the app at home for \todo{two weeks}.
+
+\paragraph{Measures.} Task success and time; for the walking course, contacts with obstacles and the distance at which alerts were given; System Usability Scale \cite{brooke1996sus} and NASA-TLX \cite{hart1988tlx} adapted for spoken administration in Urdu; usage logged on the phone (with consent, exported by the participant); and semi-structured interviews with participants and caregivers, analysed thematically \cite{braun2006thematic}.
+
+\paragraph{Results.} \todo{Report results here.}
+
+%% ---------------------------------------------------------------------
+\section{Discussion}
+\label{sec:discussion}
+
+\paragraph{Offline as a health equity requirement.} Requiring no network is not only a technical choice; it makes the tool usable by people who cannot afford data or live with poor coverage, and it keeps sensitive images of homes, documents, medicines and other people off remote servers. Shipping without the internet permission makes this a property anyone can check rather than a promise. The cost is capability: on-device models recognize fewer things than cloud models, and the app cannot answer open-ended questions. \todo{Discuss with study data whether participants accepted this trade.}
+
+\paragraph{Language is more than translation.} Supporting Urdu meant changes throughout: verb-final command structure, code-mixing, script normalization, voices that may not be installed, fonts that need far more line height, and contacts saved in another script. Treating language as a parallel string table would have missed most of these. \todo{Relate to participants' actual speech.}
+
+\paragraph{Designing for the caregiving network.} SOS by SMS to family members, medical information read aloud for a helper, and screens a sighted helper can read and set up reflect how care is organized in many Pakistani households. \todo{Discuss tensions between independence and family oversight raised by participants.}
+
+\paragraph{Honest limits.} The obstacle module sees only common object classes: it misses walls, steps, holes, glass and overhanging branches. We therefore present it as an aid alongside the cane, have the app say what it cannot see, and plan to add a monocular depth model. Step-and-compass navigation drifts, especially near metal. These limits must be communicated in Urdu as clearly as in English.
+
+\paragraph{Limitations of this work.} \todo{Sample size, setting, novelty effects, the lack of evaluation on very low-end phones, and the AGPL licence of the YOLO weights, which constrains distribution.}
+
+%% ---------------------------------------------------------------------
+\section{Conclusion}
+We presented Life Lense, an offline, bilingual, voice-first assistant that brings eleven capabilities for blind and low-vision people into one consistent interface designed around the constraints of Pakistan. Three techniques grew out of that context: pose-aware distance estimation that keeps obstacle alerts working for close, partly visible obstacles; a bilingual speech pipeline that handles code-mixed commands and cross-script names; and an all-or-nothing accessible consent flow. \todo{Summarize study findings and implications.}
+
+\begin{acks}
+\todo{Participants, partner organizations, funding.}
+\end{acks}
+
+\bibliographystyle{ACM-Reference-Format}
+\bibliography{references}
+
+\end{document}

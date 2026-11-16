@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:speech_to_text/speech_recognition_error.dart';
 import 'package:speech_to_text/speech_to_text.dart';
 
+import '../i18n.dart';
+
 /// Speech-to-text wrapper.
 ///
 /// Recognition is requested *on device* first so it works without internet
@@ -20,7 +22,33 @@ class SpeechInput {
   bool _isListening = false;
   void Function(SpeechRecognitionError e)? _errorHook;
 
+  String? _urduLocaleId;
+  bool? _urduSupported;
+
   bool get isListening => _isListening;
+
+  /// Whether the recognizer offers Urdu (null until checked).
+  bool? get urduSupported => _urduSupported;
+
+  /// Locale id to listen in for the active app language.
+  Future<String?> _localeId() async {
+    if (!L10n.isUrdu) return 'en_US';
+    if (_urduSupported == null) {
+      try {
+        final locales = await _stt.locales();
+        final ur = locales.where((l) => l.localeId.toLowerCase().startsWith('ur')).toList();
+        _urduSupported = ur.isNotEmpty;
+        if (ur.isNotEmpty) {
+          _urduLocaleId = ur.firstWhere((l) => l.localeId.toLowerCase().contains('pk'), orElse: () => ur.first).localeId;
+        }
+      } catch (_) {
+        _urduSupported = false;
+      }
+    }
+    // Even if the list does not mention Urdu, Google's recognizer usually
+    // accepts ur-PK, so ask for it rather than silently listening in English.
+    return _urduLocaleId ?? 'ur-PK';
+  }
   bool get available => _available;
 
   /// False once the on-device recognizer reported it is unavailable.
@@ -45,12 +73,19 @@ class SpeechInput {
   }
 
   SpeechListenOptions _options(
-          {required bool partial, required ListenMode mode, Duration? listenFor, Duration? pauseFor}) =>
+          {required bool partial,
+          required ListenMode mode,
+          Duration? listenFor,
+          Duration? pauseFor,
+          String? localeId}) =>
       SpeechListenOptions(
+        localeId: localeId,
+        // Few phones have an offline Urdu model; the regular recognizer is
+        // the only way to understand Urdu there.
         listenMode: mode,
         cancelOnError: true,
         partialResults: partial,
-        onDevice: _onDeviceWorks,
+        onDevice: _onDeviceWorks && !L10n.isUrdu,
         listenFor: listenFor,
         pauseFor: pauseFor,
       );
@@ -88,13 +123,15 @@ class SpeechInput {
       if (!done.isCompleted) done.complete();
     };
     _isListening = true;
+    final locale = await _localeId();
     try {
       await _stt.listen(
         onResult: (res) {
           if (res.recognizedWords.isNotEmpty) best = res.recognizedWords;
           if (res.finalResult && !done.isCompleted) done.complete();
         },
-        listenOptions: _options(partial: true, mode: ListenMode.confirmation, listenFor: timeout, pauseFor: pauseFor),
+        listenOptions: _options(
+            partial: true, mode: ListenMode.confirmation, listenFor: timeout, pauseFor: pauseFor, localeId: locale),
       );
       await done.future.timeout(timeout + const Duration(seconds: 1), onTimeout: () {});
     } catch (_) {
@@ -117,11 +154,12 @@ class SpeechInput {
     if (_isListening) await cancel();
     _isListening = true;
     bool fired = false;
+    final locale = await _localeId();
     try {
       await _stt.listen(
         onResult: (res) {
           if (fired) return;
-          final words = ' ${res.recognizedWords.toLowerCase()} ';
+          final words = ' ${normalizeUrdu(res.recognizedWords).toLowerCase()} ';
           for (final g in groups.entries) {
             if (g.value.any((k) => words.contains(' $k '))) {
               fired = true;
@@ -132,6 +170,7 @@ class SpeechInput {
           }
         },
         listenOptions: _options(
+          localeId: locale,
           partial: true,
           mode: ListenMode.dictation,
           listenFor: timeout,
@@ -161,7 +200,11 @@ class SpeechInput {
 /// True if [text] sounds like agreement.
 bool isAffirmative(String? text) {
   if (text == null) return false;
-  final t = ' ${text.toLowerCase()} ';
+  final t = ' ${normalizeUrdu(text).toLowerCase()} ';
+  const urduNo = ['نہیں', ' نا ', ' نہ ', 'منسوخ', 'مت ', 'رہنے دو', 'nahi', 'nahin'];
+  if (urduNo.any(t.contains)) return false;
+  const urduYes = ['ہاں', ' جی ', 'ٹھیک', 'بالکل', 'درست', 'کرو', 'کریں', 'haan', 'theek', 'bilkul'];
+  if (urduYes.any(t.contains)) return true;
   const yes = [
     'yes',
     'yeah',

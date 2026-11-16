@@ -24,7 +24,10 @@ class ActivityEvent {
   final String text;
   final String? subject;
 
-  const ActivityEvent(this.id, this.time, this.module, this.kind, this.text, this.subject);
+  /// Landmark the user was near when this happened, if known.
+  final String? place;
+
+  const ActivityEvent(this.id, this.time, this.module, this.kind, this.text, this.subject, [this.place]);
 }
 
 /// All app data lives in one local SQLite database. Nothing leaves the
@@ -45,12 +48,12 @@ class Store {
     _db = await factory.openDatabase(
       path,
       options: OpenDatabaseOptions(
-        version: 1,
+        version: 2,
         onConfigure: (d) => d.execute('PRAGMA foreign_keys = ON'),
         onCreate: (d, v) async {
           await d.execute('CREATE TABLE kv (k TEXT PRIMARY KEY, v TEXT)');
           await d.execute(
-              'CREATE TABLE events (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER, module TEXT, kind TEXT, text TEXT, subject TEXT)');
+              'CREATE TABLE events (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER, module TEXT, kind TEXT, text TEXT, subject TEXT, place TEXT)');
           await d.execute('CREATE INDEX events_ts ON events(ts)');
           await d.execute(
               'CREATE TABLE gallery (id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT, name TEXT, created INTEGER, extra TEXT)');
@@ -58,6 +61,9 @@ class Store {
               'CREATE TABLE samples (id INTEGER PRIMARY KEY AUTOINCREMENT, gallery_id INTEGER REFERENCES gallery(id) ON DELETE CASCADE, vec BLOB)');
           await d.execute(
               'CREATE TABLE routes (id INTEGER PRIMARY KEY AUTOINCREMENT, src TEXT, dst TEXT, segments TEXT, created INTEGER)');
+        },
+        onUpgrade: (d, from, to) async {
+          if (from < 2) await d.execute('ALTER TABLE events ADD COLUMN place TEXT');
         },
       ),
     );
@@ -89,13 +95,14 @@ class Store {
 
   // ---- activity log -------------------------------------------------------
 
-  Future<void> logEvent(String module, String kind, String text, {String? subject, DateTime? at}) async {
+  Future<void> logEvent(String module, String kind, String text, {String? subject, String? place, DateTime? at}) async {
     await (await db).insert('events', {
       'ts': (at ?? DateTime.now()).millisecondsSinceEpoch,
       'module': module,
       'kind': kind,
       'text': text,
       'subject': subject?.toLowerCase(),
+      'place': place,
     });
   }
 
@@ -127,6 +134,7 @@ class Store {
               r['kind'] as String,
               r['text'] as String,
               r['subject'] as String?,
+              r['place'] as String?,
             ))
         .toList();
   }
